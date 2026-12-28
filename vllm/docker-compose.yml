@@ -15,8 +15,11 @@ services:
     restart: always
 
     # Join the same network as the vLLM containers
+    # Fixed address: keeps 172.18.0.5 free for the LiteLLM proxy (egress firewall)
     networks:
-      - vllm_network
+      vllm_network:
+        ipv4_address: 172.18.0.6
+        ipv6_address: fd01::6
 
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/health"]

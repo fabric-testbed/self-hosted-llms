@@ -56,8 +56,11 @@ services:
       --download-dir /root/.cache/huggingface
 
     # Join shared network for nginx
+    # Fixed address: keeps 172.18.0.5 free for the LiteLLM proxy (egress firewall)
     networks:
-      - vllm_network
+      vllm_network:
+        ipv4_address: 172.18.0.2
+        ipv6_address: fd01::2
 
 volumes:
   huggingface_cache:

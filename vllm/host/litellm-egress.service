@@ -1,0 +1,15 @@
+[Unit]
+Description=Egress allowlist for the LiteLLM proxy container
+After=docker.service
+Requires=docker.service
+# Re-apply whenever docker restarts, not only at boot.
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/local/sbin/litellm-egress.sh
+
+[Install]
+WantedBy=multi-user.target docker.service

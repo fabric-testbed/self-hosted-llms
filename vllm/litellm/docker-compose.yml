@@ -1,6 +1,6 @@
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable
+    image: ghcr.io/berriai/litellm:v1.115.1
     container_name: vllm-litellm-proxy
     hostname: litellm
 
@@ -11,13 +11,13 @@ services:
 
     environment:
       # Authentication
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-1234}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       - UI_USERNAME=${LITELLM_UI_USERNAME:-admin}
-      - UI_PASSWORD=${LITELLM_UI_PASSWORD:-admin}
-      - LITELLM_UI_PASSWORD=${LITELLM_UI_PASSWORD:-admin}
+      - UI_PASSWORD=${LITELLM_UI_PASSWORD:?set LITELLM_UI_PASSWORD in .env}
+      - LITELLM_UI_PASSWORD=${LITELLM_UI_PASSWORD:?set LITELLM_UI_PASSWORD in .env}
 
       # Database (optional - comment out if not using)
-      - DATABASE_URL=postgresql://litellm:litellm@postgres:5432/litellm
+      - DATABASE_URL=postgresql://litellm:${LITELLM_POSTGRES_PASSWORD:?set LITELLM_POSTGRES_PASSWORD in .env}@postgres:5432/litellm
       - STORE_MODEL_IN_DB=false
 
       # Redis for caching and state
@@ -26,12 +26,13 @@ services:
 
       # Logging
       - LITELLM_LOG=INFO
+      # Do not fetch the model cost map from GitHub at startup (egress is locked down)
+      - LITELLM_LOCAL_MODEL_COST_MAP=True
 
     command: >
       --config /app/config.yaml
       --port 4000
       --num_workers 4
-      --detailed_debug
 
     depends_on:
       redis:
@@ -39,13 +40,27 @@ services:
       postgres:
         condition: service_healthy
 
+    # Fixed addresses: the host egress firewall (litellm-egress.service) matches on them.
     networks:
-      - vllm_network
+      vllm_network:
+        ipv4_address: 172.18.0.5
+        ipv6_address: fd01::5
+
+    # Hardening (incident 2026-12-28)
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+      - /var/tmp:rw,noexec,nosuid,nodev,size=64m
+      - /app/.cache:rw,nosuid,nodev,uid=65532,gid=65532,mode=0755,size=512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
     restart: unless-stopped
 
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      test: ["CMD", "/app/.venv/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -60,8 +75,11 @@ services:
     volumes:
       - redis_data:/data
 
+    # Fixed address: keeps 172.18.0.5 free for the LiteLLM proxy (egress firewall)
     networks:
-      - vllm_network
+      vllm_network:
+        ipv4_address: 172.18.0.3
+        ipv6_address: fd01::3
 
     restart: unless-stopped
 
@@ -82,14 +100,17 @@ services:
     environment:
       - POSTGRES_DB=litellm
       - POSTGRES_USER=litellm
-      - POSTGRES_PASSWORD=${LITELLM_POSTGRES_PASSWORD:-litellm}
+      - POSTGRES_PASSWORD=${LITELLM_POSTGRES_PASSWORD:?set LITELLM_POSTGRES_PASSWORD in .env}
       - PGDATA=/var/lib/postgresql/data/pgdata
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+    # Fixed address: keeps 172.18.0.5 free for the LiteLLM proxy (egress firewall)
     networks:
-      - vllm_network
+      vllm_network:
+        ipv4_address: 172.18.0.4
+        ipv6_address: fd01::4
 
     restart: unless-stopped
 
