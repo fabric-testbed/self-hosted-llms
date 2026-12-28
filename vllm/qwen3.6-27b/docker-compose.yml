@@ -1,0 +1,61 @@
+services:
+  vllm-qwen36-27b:
+    # Qwen3.6-27B NVFP4 (21.9 GB measured) - dense hybrid-attention (Gated DeltaNet)
+    # multimodal model. Deployed on renc-ai-3 CO-LOCATED with gpt-oss-120b:
+    #   gpt-oss-120b  --gpu-memory-utilization 0.62  :8000
+    #   qwen3.6-27b   --gpu-memory-utilization 0.26  :8001
+    # The two fractions must sum to <= ~0.85 of the node's 121 GB unified memory.
+    # Start gpt-oss-120b first, then this one (vLLM checks free memory at startup).
+    #
+    # Host networking so ufw applies: allow only the LiteLLM gateway to reach the port
+    #   sudo ufw allow from <gateway-ip> to any port 8001 proto tcp
+    image: local/vllm:26.07-xg024
+    container_name: vllm-qwen36-27b
+    network_mode: host
+    environment:
+      - CUDA_MANAGED_FORCE_DEVICE_ALLOC=1
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - VLLM_LOGGING_LEVEL=${VLLM_LOGGING_LEVEL:-INFO}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - HF_HOME=/root/.cache/huggingface
+      # Offline: with hub access enabled, startup hung on HF Hub metadata calls on
+      # renc-ai-3. Weights are pre-downloaded with snapshot_download and served from
+      # the local snapshot path (same pattern as gpt-oss-120b on this node).
+      - HF_HUB_OFFLINE=1
+    volumes:
+      - ${HOME}/.cache/huggingface:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    shm_size: 16gb
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s
+    # NGC image: command must start with an explicit "vllm serve".
+    command: >
+      vllm serve /root/.cache/huggingface/hub/models--nvidia--Qwen3.6-27B-NVFP4/snapshots/0893e1606ff3d5f97a441f405d5fc541a6bdf404
+      --served-model-name qwen3.6-27b
+      --quantization modelopt
+      --kv-cache-dtype fp8
+      --tensor-parallel-size 1
+      --gpu-memory-utilization 0.26
+      --max-num-batched-tokens 8192
+      --enable-prefix-caching
+      --max-num-seqs 16
+      --enable-auto-tool-choice
+      --tool-call-parser qwen3_coder
+      --reasoning-parser qwen3
+      --host 0.0.0.0
+      --port 8001
