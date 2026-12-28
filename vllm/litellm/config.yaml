@@ -32,6 +32,21 @@ model_list:
     description: Qwen3.5-122B-A10B NVFP4 - hybrid Mamba MoE, single DGX Spark
     max_tokens: 262144
     supports_function_calling: true
+- model_name: qwen3.6-27b
+  litellm_params:
+    model: hosted_vllm/qwen3.6-27b
+    # Host-networked on its Spark (not on vllm_network), so the container name does
+    # not resolve from LiteLLM: use that node's address, and allow port 8001 from
+    # the gateway in the node's ufw.
+    api_base: http://<spark-node-ip>:8001/v1
+    api_key: not-used
+    rpm: 150
+    tpm: 150000
+  model_info:
+    description: Qwen3.6-27B NVFP4 - multimodal, qwen3 reasoning parser, shares a
+      DGX Spark with gpt-oss-120b
+    max_tokens: 262144
+    supports_function_calling: true
 - model_name: glm-4.7-flash
   litellm_params:
     model: hosted_vllm/glm-4.7-flash
@@ -101,14 +116,14 @@ router_settings:
 litellm_settings:
   cache: true
   cache_type: redis
-  set_verbose: true
+  set_verbose: false
   json_logs: true
   drop_params: true
   add_function_to_prompt: false
   track_cost_per_model: true
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
-  database_url: postgresql://litellm:litellm@postgres:5432/litellm
+  database_url: os.environ/DATABASE_URL
   store_model_in_db: false
   ui_username: admin
   ui_password: ${LITELLM_UI_PASSWORD:-admin}

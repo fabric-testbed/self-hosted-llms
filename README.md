@@ -20,6 +20,7 @@ A production-ready multi-model inference gateway that runs multiple vLLM model s
 | directory | model | weights | nodes |
 |---|---|---|---|
 | [`vllm/qwen3.5-122b`](vllm/qwen3.5-122b) | Qwen3.5-122B-A10B NVFP4 | 75.6 GB | 1 |
+| [`vllm/qwen3.6-27b`](vllm/qwen3.6-27b) | Qwen3.6-27B NVFP4 | 21.9 GB | 1 (shares a node with gpt-oss-120b) |
 | [`vllm/minimax-m2.7`](vllm/minimax-m2.7) | MiniMax-M2.7 230B-A10B NVFP4 | 135.5 GB | **2 (TP=2)** |
 | [`vllm/glm-4.7-flash`](vllm/glm-4.7-flash) | GLM-4.7-Flash 30B-A3B NVFP4 | 20.4 GB | 1 |
 | [`vllm/gemma-4-27b`](vllm/gemma-4-27b) | Gemma 4 26B-A4B (multimodal) | ~50 GB | 1 |
