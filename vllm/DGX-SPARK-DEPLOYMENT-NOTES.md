@@ -24,6 +24,35 @@ based on FP8 will tell you a 120B-class model needs two Sparks; at NVFP4 it fits
 how large the weights are**. A 30 GB model still consumes the whole box, so two
 models can never share a Spark. Stopping one frees all of it.
 
+### Sharing one Spark between two models (measured 2026-11-23, renc-ai-3)
+
+It *can* be done by giving each vLLM an explicit fraction. gpt-oss-120b and
+Qwen3.6-27B NVFP4 run together on one node as:
+
+| model | `--gpu-memory-utilization` | loaded weights | KV cache | port |
+|---|---|---|---|---|
+| gpt-oss-120b | 0.62 | 65.96 GiB | 5.47 GiB (313K tokens) | 8000 |
+| qwen3.6-27b | 0.26 | 19.78 GiB | 8.68 GiB (273K tokens) | 8001 |
+
+What it cost to find those numbers:
+
+- **Size from "Model loading took", not from the file size.** gpt-oss-120b is
+  60.8 GiB on disk but 65.96 GiB loaded, and at 0.57 (69 GiB) vLLM reported
+  `Available KV cache memory: -0.02 GiB` and crash-looped, 8 minutes per attempt.
+- **The KV budget wobbles by a few hundred MB between starts** (page cache filled
+  while loading counts against the process on unified memory): Qwen got 7.53 GiB
+  at 0.23 and 7.37 GiB at 0.24. Leave margin over the context length you need
+  (262,144 tokens needs 8.33 GiB for Qwen3.6-27B).
+- **Start the big model first, then `drop_caches`, then the second.** vLLM refuses
+  to start if free memory is below its fraction
+  (`Free memory on device ... is less than desired GPU memory utilization`).
+- **0.88 total leaves only ~4-5 GiB available** and pushes a few GiB into swap.
+  Do not raise either fraction, and expect a restart of one model while the other
+  is loading to fail once before it settles.
+- **Serve from the local snapshot path with `HF_HUB_OFFLINE=1`.** With hub access
+  on, `vllm serve nvidia/Qwen3.6-27B-NVFP4` hung for 9+ minutes after the
+  "unauthenticated requests to the HF Hub" warning, twice.
+
 ## Launch failures worth knowing
 
 1. **`model type 'glm4_moe_lite' but Transformers does not recognize this architecture`**
